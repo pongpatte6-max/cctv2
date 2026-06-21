@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>007 CCTV Mobile Sync (Combined Seconds)</title>
+    <style>
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        body { background-color: #121212; color: #e0e0e0; padding: 15px; margin: 0; -webkit-text-size-adjust: 100%; }
+        .wrapper { max-width: 500px; margin: 0 auto; padding-bottom: 40px; }
+        
+        h2 { text-align: center; color: #00ffcc; font-size: 24px; margin: 15px 0 5px 0; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+        .subtitle { text-align: center; color: #ffffff; font-size: 18px; margin: 0 0 8px 0; font-weight: 600; letter-spacing: 0.5px; }
+        .navy-top-link-block { text-align: center; margin-bottom: 25px; }
+        .navy-top-link-block a { color: #ffcc00; font-size: 13px; text-decoration: none; border-bottom: 1px dashed #ffcc00; padding-bottom: 2px; display: inline-block; }
+        .navy-top-link-block a:hover { color: #00ffcc; border-color: #00ffcc; }
+
+        .card { background: #1e1e1e; padding: 20px; border-radius: 12px; margin-bottom: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); border: 1px solid #2d2d2d; }
+        .card-title { margin: 0 0 15px 0; font-size: 16px; font-weight: 600; }
+        .step1-title { color: #ffcc00; }
+        .step2-title { color: #00ffcc; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 8px; font-size: 14px; color: #aaa; }
+        
+        /* แก้ไข Input ให้รองรับพฤติกรรมสัมผัสบน iOS/Android ไม่ให้ซูมเข้าเอง */
+        input[type="datetime-local"] { 
+            width: 100%; 
+            padding: 14px; 
+            border: 1px solid #333; 
+            border-radius: 8px; 
+            background: #252525; 
+            color: #fff; 
+            font-size: 16px; 
+            display: block;
+            -webkit-appearance: listbox; /* แก้ไขปัญหา UI บิดเบี้ยวบน Safari */
+        }
+        input:focus { outline: none; border-color: #00ffcc; background: #2a2a2a; }
+        
+        button { width: 100%; padding: 16px; background: #00ffcc; color: #000; border: none; border-radius: 8px; font-weight: bold; font-size: 18px; cursor: pointer; margin-top: 10px; box-shadow: 0 4px 12px rgba(0,255,204,0.2); -webkit-tap-highlight-color: transparent; }
+        button:active { background: #00ccaa; }
+        
+        .result-box { margin-top: 20px; padding: 20px; background: #152522; border: 1px solid #00ffcc; border-radius: 12px; display: none; }
+        .result-title { color: #88ffa8; font-size: 14px; font-weight: 600; }
+        .result-time { color: #00ffcc; font-size: 24px; font-weight: bold; margin-top: 8px; line-height: 1.3; }
+        .offset-info { color: #ffcc00; font-size: 13px; margin-top: 10px; font-style: italic; border-top: 1px dashed #2d2d2d; padding-top: 10px; line-height: 1.4; }
+    </style>
+</head>
+<body>
+
+<div class="wrapper">
+    <h2>🕵️‍♂️ CCTV TIME Calculator</h2>
+    
+    <div class="subtitle">สืบสวนเมืองลุง</div>
+    
+    <div class="navy-top-link-block">
+        <a href="http://www.time2.navy.mi.th/" target="_blank">🌐 ตรวจสอบเวลามาตรฐานกองทัพเรือ: http://www.time2.navy.mi.th/</a>
+    </div>
+    
+    <div class="card">
+        <div class="card-title step1-title">⏱️ ขั้นตอนที่ 1: เทียบเวลา</div>
+        
+        <div class="form-group">
+            <label>TIME DVR:</label>
+            <input type="datetime-local" id="cctvCurrent" step="1">
+        </div>
+        
+        <div class="form-group">
+            <label>TIME กองทัพเรือ:</label>
+            <input type="datetime-local" id="realCurrent" step="1">
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-title step2-title">🎬 ขั้นตอนที่ 2: ระบุเวลาที่เกิดเหตุในคลิป</div>
+        <div class="form-group">
+            <label>วัน-เวลา และวินาทีกล้องตอนเกิดเหตุ (ในไฟล์คลิป):</label>
+            <input type="datetime-local" id="cctvIncident" step="1">
+        </div>
+    </div>
+
+    <button onclick="calculateMobileTime()">⚡ คำนวณเวลาเกิดเหตุจริง</button>
+
+    <div class="result-box" id="resultBox">
+        <div class="result-title">🎯 เวลาเกิดเหตุจริง (อ้างอิง กรมอุทกศาสตร์ กองทัพเรือ):</div>
+        <div class="result-time" id="realTimeResult">--:--:--</div>
+        <div class="offset-info" id="offsetResult"></div>
+    </div>
+</div>
+
+<script>
+// ฟังก์ชันพิเศษแก้บั๊ก iOS: แปลงข้อความจากช่อง datetime-local ให้เป็นมิลลิวินาทีอย่างปลอดภัยทุกเบราว์เซอร์
+function parseDateTimeMobile(val) {
+    if (!val) return 0;
+    // แทนที่สัญลักษณ์ 'T' ด้วยช่องว่าง และตัดขัดเกลาตัวอักษรส่วนเกินเพื่อส่งต่อให้ Engine แปลงเวลาได้ทุกระบบ
+    let safeString = val.replace('T', ' ').replace(/-/g, '/');
+    let timestamp = Date.parse(safeString);
+    
+    // เคสกรณีฉุกเฉินถ้าระบบเก่ามากๆ แปลงไม่ได้ ให้ถอยกลับไปใช้ Standard วิธีเดิม
+    if (isNaN(timestamp)) {
+        timestamp = new Date(val).getTime();
+    }
+    return timestamp;
+}
+
+function calculateMobileTime() {
+    const cctvCurrentVal = document.getElementById('cctvCurrent').value;
+    const realCurrentVal = document.getElementById('realCurrent').value;
+    const cctvIncidentVal = document.getElementById('cctvIncident').value;
+
+    if(!cctvCurrentVal || !realCurrentVal || !cctvIncidentVal) { 
+        alert('บอสครับ รบกวนกรอกวัน-เวลาและวินาทีให้ครบทุกช่องก่อนครับ!'); 
+        return; 
+    }
+
+    // เรียกใช้ระบบประมวลผลเวลาตัวใหม่ที่เสถียรบนมือถือทุกค่าย
+    const cctvCurrentMs = parseDateTimeMobile(cctvCurrentVal);
+    const realCurrentMs = parseDateTimeMobile(realCurrentVal);
+    const cctvIncidentMs = parseDateTimeMobile(cctvIncidentVal);
+
+    if (!cctvCurrentMs || !realCurrentMs || !cctvIncidentMs) {
+        alert('เกิดข้อผิดพลาดในการประมวลผลรูปแบบเวลา กรุณาตรวจสอบการกรอกข้อมูลอีกครั้งครับบอส!');
+        return;
+    }
+    
+    // หาค่าความต่าง (มิลลิวินาที)
+    const offsetMs = realCurrentMs - cctvCurrentMs;
+
+    // คำนวณเวลาเหตุการณ์จริง
+    let incidentDate = new Date();
+    incidentDate.setTime(cctvIncidentMs + offsetMs);
+
+    // แสดงผลลัพธ์วันที่และเวลาจริง
+    const options = { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false };
+    document.getElementById('realTimeResult').innerText = incidentDate.toLocaleDateString('th-TH', options);
+    
+    // คำนวณเพื่อแสดงรายละเอียดผลต่างความเพี้ยนของเวลากล้อง
+    const diffMsTotal = Math.abs(offsetMs);
+    const totalSec = Math.floor(diffMsTotal / 1000);
+    const diffDay = Math.floor(totalSec / 86400);
+    const diffHr = Math.floor((totalSec % 86400) / 3600);
+    const diffMin = Math.floor((totalSec % 3600) / 60);
+    const diffSec = totalSec % 60;
+    
+    const statusText = offsetMs >= 0 ? "เดินช้ากว่าเวลาจริง" : "เดินเร็วกว่าเวลาจริง";
+    
+    let summaryText = `* ผลตรวจพิสูจน์: กล้องระบบ DVR ${statusText} อยู่ทั้งหมด `;
+    if (diffDay > 0) summaryText += `${diffDay} วัน `;
+    if (diffHr > 0 || diffDay > 0) summaryText += `${diffHr} ชั่วโมง `;
+    summaryText += `${diffMin} นาที ${diffSec} วินาที`;
+    
+    document.getElementById('offsetResult').innerText = summaryText;
+
+    const rBox = document.getElementById('resultBox');
+    rBox.style.display = 'block';
+    
+    // รองรับการเลื่อนหน้าจออย่างนุ่มนวลบนมือถือทุกรุ่น
+    setTimeout(() => {
+        rBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 100);
+}
+</script>
+
+</body>
+</html>
